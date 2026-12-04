@@ -38,7 +38,7 @@ defmodule EasyClickhouse.MixProject do
   # Run "mix help deps" to learn about dependencies.
   defp deps do
     [
-      {:ch, "~> 0.8.3"},
+      {:ch, "~> 0.9.4"},
       {:ex_doc, "~> 0.40.1", only: :dev, runtime: false}
     ]
   end
