@@ -14,8 +14,8 @@ defmodule EasyClickhouse.Supervisor do
        name: {:via, Registry, {EasyClickhouse.Registry, registry_name(database, table_name)}},
        config: %{
          rate: rate,
-         database: Atom.to_string(database),
-         table: Atom.to_string(table_name),
+         database: database,
+         table: table_name,
          except: except_list,
          queue: [],
          qlength: 0
