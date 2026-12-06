@@ -23,3 +23,5 @@ easy_clickhouse-*.tar
 /tmp/
 /.elixir-tools/
 /.elixir_ls/
+mix.lock
+erl_crash.dump
