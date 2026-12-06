@@ -18,6 +18,11 @@ defmodule EasyClickhouse.Telemetry do
     end
   end
 
+  @spec fetch_last_error(atom(), atom()) :: {DateTime.t(), list(any()), any()} | nil
+  def fetch_last_error(db, table) do
+    fetch({:last_insert_err, db, table})
+  end
+
   defp attach(name, event),
     do:
       :telemetry.attach(
@@ -40,6 +45,7 @@ defmodule EasyClickhouse.Telemetry do
     )
 
     attach("insert", [:easy_clickhouse, :insert])
+    attach("insert_error", [:easy_clickhouse, :insert_error])
     attach("init_batcher", [:easy_clickhouse, :init_batcher])
     attach("term_batcher", [:easy_clickhouse, :terminate_batcher])
     {:ok, %{}}
@@ -64,6 +70,15 @@ defmodule EasyClickhouse.Telemetry do
         safe_incr(:total_insert_errs)
         safe_incr({:insert_errs, db, table})
     end
+  end
+
+  def handle_event(
+        [:easy_clickhouse, :insert_error],
+        %{ts: ts, data: data, status: status} = _measurements,
+        %{db: db, table: table} = _metadata,
+        _config
+      ) do
+    set({:last_insert_err, db, table}, {ts, data, status})
   end
 
   def handle_event(

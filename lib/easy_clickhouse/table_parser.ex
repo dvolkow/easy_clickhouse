@@ -17,12 +17,12 @@ defmodule EasyClickhouse.TableParser do
   @doc """
   Returns the table structure as a list of columns with their types.
   """
-  @spec get_table_structure(String.t(), String.t()) :: Types.table()
+  @spec get_table_structure(atom(), atom()) :: Types.table()
   def get_table_structure(database, table_name) do
     case EasyClickhouse.ChServer.conn()
          |> Ch.query(@columns_sql, %{
-           "database" => database,
-           "table_name" => table_name
+           "database" => database |> Atom.to_string(),
+           "table_name" => table_name |> Atom.to_string()
          }) do
       {:ok, %Ch.Result{rows: rows = [_ | _]}} ->
         {:ok,
@@ -56,7 +56,7 @@ defmodule EasyClickhouse.TableParser do
     |> Enum.map(fn {name, values} -> {name, Enum.reverse(values)} end)
   end
 
-  @spec get_table_opts(String.t(), String.t(), [String.t()]) :: Types.opts() | :error
+  @spec get_table_opts(atom(), atom(), [String.t()]) :: Types.opts() | :error
   def get_table_opts(database, table_name, except \\ []) do
     case get_table_structure(database, table_name) do
       {:ok, table} -> opts(table, except)

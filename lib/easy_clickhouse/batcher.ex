@@ -11,8 +11,8 @@ defmodule EasyClickhouse.Batcher do
           required(:opts) => Types.opts(),
           required(:rate) => integer(),
           required(:except) => list(),
-          required(:database) => String.t(),
-          required(:table) => String.t()
+          required(:database) => atom(),
+          required(:table) => atom()
         }
 
   def start_link(opts) do
@@ -105,43 +105,67 @@ defmodule EasyClickhouse.Batcher do
     sql = "INSERT INTO #{database}.#{table} FORMAT RowBinaryWithNamesAndTypes"
     ref_length = Enum.count(queue)
 
-    case EasyClickhouse.ChServer.conn() |> Ch.query(sql, queue, opts) do
-      {:ok, %Ch.Result{num_rows: num_rows}} when num_rows == ref_length ->
-        Logger.debug("inserted #{num_rows} rows to #{database}.#{table}")
+    try do
+      case EasyClickhouse.ChServer.conn() |> Ch.query(sql, queue, opts) do
+        {:ok, %Ch.Result{num_rows: num_rows}} when num_rows == ref_length ->
+          Logger.debug("inserted #{num_rows} rows to #{database}.#{table}")
 
-        :telemetry.execute(
-          [:easy_clickhouse, :insert],
-          %{ts: DateTime.utc_now(), rows: num_rows, status: :ok},
-          %{db: database, table: table}
-        )
+          :telemetry.execute(
+            [:easy_clickhouse, :insert],
+            %{ts: DateTime.utc_now(), rows: num_rows, status: :ok},
+            %{db: database, table: table}
+          )
 
-        :ok
+          :ok
 
-      {:ok, %Ch.Result{num_rows: num_rows}} ->
-        Logger.warning("inserted #{num_rows} instead of #{ref_length} to #{database}.#{table}")
+        {:ok, %Ch.Result{num_rows: num_rows}} ->
+          Logger.warning("inserted #{num_rows} instead of #{ref_length} to #{database}.#{table}")
 
-        :telemetry.execute(
-          [:easy_clickhouse, :insert],
-          %{ts: DateTime.utc_now(), rows: num_rows, status: :ok},
-          %{db: database, table: table}
-        )
+          :telemetry.execute(
+            [:easy_clickhouse, :insert],
+            %{ts: DateTime.utc_now(), rows: num_rows, status: :ok},
+            %{db: database, table: table}
+          )
 
-        :error
+          :error
 
-      e ->
-        Logger.error("[easy_clickhouse batcher #{database}.#{table}] #{inspect(e)}")
+        e ->
+          Logger.error("easy_clickhouse batcher #{database}.#{table} #{inspect(e)}")
 
+          :telemetry.execute(
+            [:easy_clickhouse, :insert],
+            %{ts: DateTime.utc_now(), rows: 0, status: e},
+            %{db: database, table: table}
+          )
+
+          :telemetry.execute(
+            [:easy_clickhouse, :insert_error],
+            %{ts: DateTime.utc_now(), data: queue, status: e},
+            %{db: database, table: table}
+          )
+
+          GenServer.cast(
+            {:via, Registry,
+             {EasyClickhouse.Registry, EasyClickhouse.Supervisor.registry_name(database, table)}},
+            {:enqueue_batch, queue}
+          )
+      end
+    rescue
+      e in ArgumentError ->
         :telemetry.execute(
           [:easy_clickhouse, :insert],
           %{ts: DateTime.utc_now(), rows: 0, status: e},
           %{db: database, table: table}
         )
 
-        GenServer.cast(
-          {:via, Registry,
-           {EasyClickhouse.Registry, EasyClickhouse.Supervisor.registry_name(database, table)}},
-          {:enqueue_batch, queue}
+        :telemetry.execute(
+          [:easy_clickhouse, :insert_error],
+          %{ts: DateTime.utc_now(), data: queue, status: e},
+          %{db: database, table: table}
         )
+
+        Logger.error("easy_clickhouse batcher #{database}.#{table}, #{inspect(e)}")
+        :error
     end
   end
 
